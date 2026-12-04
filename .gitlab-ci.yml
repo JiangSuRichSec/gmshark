@@ -1,0 +1,31 @@
+# gmshark CI（阶段 0）
+# 目标：铜锁编译缓存 + SM2 双证书生成 + TLCP 握手冒烟——在 Armbian runner 上自证样本生成链路
+# 口径：铜锁 8.4.0（8.5.0 CLI 无 NTLS 不可用）；必须 enable-ntls 编译；参数校准记录见 samples/ci-smoke.sh 头注
+# 注：pcap 抓包（tcpdump）与 tshark 回归需 Armbian root 一次性预配置，配置后把冒烟换成 gen-samples.sh + run-tests.sh 全链
+stages: [test]
+
+variables:
+  TONGSUO_PREFIX: "$CI_PROJECT_DIR/.tongsuo"
+  TONGSUO_URL: "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/tongsuo/8.4.0/tongsuo-8.4.0.tar.gz"
+
+smoke-tlcp:
+  stage: test
+  tags: [blog]
+  cache:
+    key: tongsuo-8.4.0-ntls
+    paths: [".tongsuo/"]
+  script:
+    - |
+      if [ ! -x "$TONGSUO_PREFIX/bin/tongsuo" ]; then
+        echo "==> 编译铜锁 8.4.0（enable-ntls；一次编译进缓存，后续 job 秒级复用）"
+        curl -fsSL --header "JOB-TOKEN: $CI_JOB_TOKEN" -o /tmp/tongsuo.tar.gz "$TONGSUO_URL"
+        mkdir -p /tmp/tongsuo-src && tar xzf /tmp/tongsuo.tar.gz -C /tmp/tongsuo-src --strip-components=1
+        ( cd /tmp/tongsuo-src \
+          && ./config enable-ntls --prefix="$TONGSUO_PREFIX" --openssldir="$TONGSUO_PREFIX/ssl" >/dev/null \
+          && make -j4 >/dev/null 2>&1 && make install_sw >/dev/null \
+          && cp apps/openssl.cnf "$TONGSUO_PREFIX/ssl/" )
+        cd "$CI_PROJECT_DIR"
+      fi
+    - "$TONGSUO_PREFIX/bin/tongsuo version | head -1"
+    - echo "==> SM2 双证书 + TLCP 握手冒烟"
+    - TONGSUO="$TONGSUO_PREFIX/bin/tongsuo" bash samples/ci-smoke.sh

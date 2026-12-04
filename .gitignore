@@ -1,0 +1,9 @@
+# 密钥与生成中间产物（证书保留作演示，私钥永不入库）
+keys/
+*.key
+samples/certs/*.csr
+samples/certs/*.srl
+
+*.DS_Store
+__pycache__/
+*.pyc
